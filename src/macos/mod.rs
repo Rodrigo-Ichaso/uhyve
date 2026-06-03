@@ -1,6 +1,8 @@
 #[cfg(target_arch = "aarch64")]
 pub mod aarch64;
 
+pub(crate) mod fs;
+
 use core_affinity::CoreId;
 use nix::sys::{
 	pthread::{Pthread, pthread_kill},
