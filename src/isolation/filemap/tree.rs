@@ -118,7 +118,20 @@ fn host_path_concat_remainder(host_path: &Path, guest_path_remainder: &str) -> P
 /// Returns the [`Leaf`] corresponding to given a requested guest_path, if it can exist.
 ///
 /// * `guest_path` - The guest path that is to be looked up in the directory.
-pub fn resolve_guest_path(mut this: &Directory, guest_path: &[u8]) -> Option<Leaf> {
+pub fn resolve_guest_path(this: &Directory, guest_path: &[u8]) -> Option<Leaf> {
+	resolve_guest_path_inner(this, guest_path, true)
+}
+
+/// Like [`resolve_guest_path`], but does not follow symlinks on the final host path.
+pub fn resolve_guest_path_nofollow(this: &Directory, guest_path: &[u8]) -> Option<Leaf> {
+	resolve_guest_path_inner(this, guest_path, false)
+}
+
+fn resolve_guest_path_inner(
+	mut this: &Directory,
+	guest_path: &[u8],
+	follow_symlinks: bool,
+) -> Option<Leaf> {
 	let guest_pathstr = prepare_guest_path(guest_path)?;
 	for component in guest_pathstr.split('/') {
 		let leaf = match this.get(component) {
@@ -141,14 +154,17 @@ pub fn resolve_guest_path(mut this: &Directory, guest_path: &[u8]) -> Option<Lea
 		return match leaf {
 			Leaf::OnHost(host_path) => {
 				let host_path = host_path_concat_remainder(host_path, guest_path_remainder);
-				// Handle symbolic links
-				let resolved = match fs::canonicalize(&host_path) {
-					Ok(x) => x,
-					Err(_) => host_path,
+				let host_path = if follow_symlinks {
+					match fs::canonicalize(&host_path) {
+						Ok(x) => x,
+						Err(_) => host_path,
+					}
+				} else {
+					host_path
 				};
 
-				debug!("resolve_guest_path {guest_pathstr:?}: Resolved to host path {resolved:?}");
-				Some(Leaf::OnHost(resolved))
+				debug!("resolve_guest_path {guest_pathstr:?}: Resolved to host path {host_path:?}");
+				Some(Leaf::OnHost(host_path))
 			}
 			Leaf::Virtual(v) => {
 				if guest_path_remainder.is_empty() {
